@@ -1,0 +1,35 @@
+name: Actions for branch develop
+run-name: performing develop checks and upload to internal testing
+# Required repository secrets:
+#   KEY_STORE_CONTENT              upload keystore, base64 encoded; its key alias is "release-key"
+#   KEY_STORE_PASSWORD             password of the keystore
+#   KEY_STORE_KEY_PASSWORD         password of the key
+#   ANDROID_PUBLISHER_CREDENTIALS  JSON key of the Google Play service account
+on:
+  push:
+    branches:
+      - develop
+permissions:
+  contents: read
+jobs:
+  uploadPlay:
+    runs-on: "ubuntu-latest"
+    steps:
+      # v7 or later is required: this repository uses SHA-256 object hashes.
+      - uses: actions/checkout@v7
+      - name: Set Up JDK
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'zulu' # See 'Supported distributions' for available options
+          java-version: '17'
+          cache: 'gradle'
+      - name: store keystore
+        env:
+          KEY_STORE_CONTENT: ${{ secrets.KEY_STORE_CONTENT }}
+        run: base64 -d <<< "$KEY_STORE_CONTENT" > app/release.keystore
+      - name: test, build and upload
+        env:
+          ANDROID_PUBLISHER_CREDENTIALS: ${{ secrets.ANDROID_PUBLISHER_CREDENTIALS }}
+          KEY_STORE_KEY_PASSWORD: ${{ secrets.KEY_STORE_KEY_PASSWORD }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+        run: ./gradlew :app:testDebugUnitTest :app:publishReleaseBundle
