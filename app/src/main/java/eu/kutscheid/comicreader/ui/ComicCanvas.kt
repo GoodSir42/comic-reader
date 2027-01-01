@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.runtime.Composable
@@ -46,9 +47,12 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toRect
 import androidx.compose.ui.unit.toSize
 import eu.kutscheid.comicreader.reader.Frame
 import eu.kutscheid.comicreader.reader.ViewMode
@@ -82,7 +86,8 @@ private class Transition(val mode: ViewMode, val moves: List<Move>, val end: Lis
 /**
  * Draws a [Frame] and animates to the next one: panels pan and zoom, a page that stays visible
  * glides to its new place (right to left), others slide in and out. In [ViewMode.SCROLL] going
- * forward or back first moves through the page by a screenful at a time.
+ * forward or back first moves through the page by a screenful at a time. Panels keep clear of display
+ * cutouts, whole pages use the full screen.
  */
 @Composable
 fun ComicCanvas(
@@ -95,7 +100,16 @@ fun ComicCanvas(
 ) {
     var size by remember { mutableStateOf(IntSize.Zero) }
     var transition by remember { mutableStateOf<Transition?>(null) }
-    var laidOutFor by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val cutout = WindowInsets.displayCutout
+
+    /** The part of the screen without display cutouts. */
+    val clear = IntRect(
+        cutout.getLeft(density, direction), cutout.getTop(density),
+        size.width - cutout.getRight(density, direction), size.height - cutout.getBottom(density),
+    )
+    var laidOutFor by remember { mutableStateOf(IntSize.Zero to IntRect.Zero) }
     // Free pinch zoom on top of the automatic layout.
     var zoom by remember { mutableStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
@@ -117,13 +131,14 @@ fun ComicCanvas(
         if (pageHeight() > 0f) scrolled = y.coerceIn(0f, maxScroll()) / pageHeight()
     }
 
-    LaunchedEffect(frame, size) {
+    LaunchedEffect(frame, size, clear) {
         if (size == IntSize.Zero) return@LaunchedEffect
-        val target = place(frame, size.toSize())
+        val layout = size to clear
+        val target = place(frame, size.toSize(), clear.toRect())
         scrollJob?.cancel()
         // Pages start from where they are visible now, including the scroll offset.
         val previous = transition?.run { end.map { it.shifted(0f, -scroll()) } }
-        val new = if (previous == null || laidOutFor != size) {
+        val new = if (previous == null || laidOutFor != layout) {
             Transition(frame.mode, target.map { Move(it, it, staying = true) }, target)
         } else {
             val page = target.first()
@@ -136,11 +151,11 @@ fun ComicCanvas(
             Transition(frame.mode, moves(previous, target, size.width.toFloat(), offset), target)
         }
         if (frame.mode == ViewMode.SCROLL && scrolledPage != frame.images[0].index) {
-            if (previous == null || laidOutFor != size) scrolled = 0f
+            if (previous == null || laidOutFor != layout) scrolled = 0f
             scrolledPage = frame.images[0].index
         }
         enterAtBottom = false
-        laidOutFor = size
+        laidOutFor = layout
         zoom = 1f
         pan = Offset.Zero
         transition = new
@@ -153,7 +168,6 @@ fun ComicCanvas(
     val tapOnlyHidesControls by rememberUpdatedState(controlsVisible)
     // Drags from the top or bottom edge are meant for the system bars.
     val systemGestures = WindowInsets.systemGestures
-    val density = LocalDensity.current
     val topEdge by rememberUpdatedState(systemGestures.getTop(density))
     val bottomEdge by rememberUpdatedState(systemGestures.getBottom(density))
 
@@ -207,7 +221,7 @@ fun ComicCanvas(
                     var travelled = Offset.Zero
                     var moved = false
                     var multiTouch = false
-                    var cancelled = false
+                    var cancelled: Boolean
                     val minimumEdge = 24.dp.toPx()
                     val fromSystemEdge = down.position.y < max(topEdge.toFloat(), minimumEdge) ||
                             down.position.y > size.height - max(bottomEdge.toFloat(), minimumEdge)
@@ -326,16 +340,32 @@ private fun moves(
             }
 }
 
-private fun place(frame: Frame, view: Size): List<Placed> {
+/**
+ * Zooms [panel], given in pixels of its page, to fit into the [clear] part of the screen: as large as
+ * possible, and in the middle of the whole [view] unless it would reach into a cutout there. Returns the
+ * scale and where the page's top left corner goes.
+ */
+internal fun fitPanel(panel: Rect, view: Size, clear: Rect): Pair<Float, Offset> {
+    val scale = min(clear.width / panel.width, clear.height / panel.height)
+    fun start(length: Float, whole: Float, from: Float, to: Float) =
+        ((whole - length) / 2).coerceIn(from, max(from, to - length))
+
+    val left = start(panel.width * scale, view.width, clear.left, clear.right)
+    val top = start(panel.height * scale, view.height, clear.top, clear.bottom)
+    return scale to Offset(left - panel.left * scale, top - panel.top * scale)
+}
+
+private fun place(frame: Frame, view: Size, clear: Rect): List<Placed> {
     val panel = frame.panel
     if (panel != null) {
         val image = frame.images[0]
         val w = image.bitmap.width.toFloat()
         val h = image.bitmap.height.toFloat()
-        // Zoom to fit: as large as possible with the whole panel visible, centred.
-        val scale = min(view.width / (panel.width() * w), view.height / (panel.height() * h))
-        val left = view.width / 2 - panel.centerX() * w * scale
-        val top = view.height / 2 - panel.centerY() * h * scale
+        val [scale, corner] = fitPanel(
+            Rect(panel.left * w, panel.top * h, panel.right * w, panel.bottom * h), view, clear,
+        )
+        val left = corner.x
+        val top = corner.y
         val rect = Rect(left, top, left + w * scale, top + h * scale)
         val focus = Rect(
             left + panel.left * w * scale, top + panel.top * h * scale,

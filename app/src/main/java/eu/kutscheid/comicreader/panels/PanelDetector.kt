@@ -42,7 +42,7 @@ data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int) {
  * are almost entirely gutter. Panels of one solid colour are left out, as they are usually padding.
  *
  * An inset, i.e. a panel drawn on top of the boundary between others, most likely belongs to them. It
- * is shown in one view with the panels it overlaps, or before them if that view would be too large.
+ * is shown in one view with the panels it overlaps, or by itself if that view would be too large.
  * Captions and speech bubbles across a boundary are shown in full with the panel holding most of them.
  */
 object PanelDetector {
@@ -557,10 +557,13 @@ object PanelDetector {
         return overlaps.size > 1 && overlaps.sum() >= box.area * 6 / 10
     }
 
-    /** Returns the panels in reading order, with each inset joined to or put before its neighbours. */
+    /**
+     * Returns the panels in reading order. Each inset is joined to its neighbours, or takes its own
+     * place by where it starts: after panels that start higher up, or as high but further left.
+     */
     private fun placeInsets(panels: List<Box>, insets: List<Box>, maxArea: Long): List<Box> {
         var views = panels
-        val leading = mutableListOf<Box>()
+        val separate = mutableListOf<Box>()
         for (inset in insets) {
             val neighbours = views.filter { it.intersectionArea(inset) >= inset.area / 20 }
             // Inside a single panel, or in a view that is already joined, it needs no extra step.
@@ -572,15 +575,16 @@ object PanelDetector {
             ) {
                 views = others + joined
             } else {
-                leading += inset
+                separate += inset
             }
         }
         val ordered = readingOrder(views).toMutableList()
-        for (inset in leading) {
-            val first = ordered.indexOfFirst {
-                it !in leading && it.intersectionArea(inset) >= inset.area / 20
+        for (inset in separate.sortedWith(compareBy(Box::top, Box::left))) {
+            val slack = inset.height / 8
+            val next = ordered.indexOfFirst {
+                it.top > inset.top + slack || it.top >= inset.top - slack && it.left > inset.left
             }
-            ordered.add(max(0, first), inset)
+            ordered.add(if (next < 0) ordered.size else next, inset)
         }
         return ordered
     }

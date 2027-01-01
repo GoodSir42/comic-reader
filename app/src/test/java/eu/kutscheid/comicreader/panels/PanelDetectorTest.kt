@@ -186,20 +186,20 @@ class PanelDetectorTest {
     }
 
     @Test
-    fun showsInsetTogetherWithStackedPanels() {
+    fun showsInsetInOrderIfTogetherWouldSwallowAnotherPanel() {
         for (halo in listOf(0, 8)) {
             val page = Page().scenes(grid).inset(Box(320, 530, 480, 650), halo)
             val both = Box(220, 600, 570, 870).union(grid[2])
-            // The union would also swallow the small panel beside it, so the inset goes first.
+            // The union would also swallow the small panel beside it, so the inset stays separate.
             assertTrue(both.intersectionArea(grid[3]) > 0)
             assertBoxes(
-                listOf(grid[0], grid[1], Box(320, 530, 480, 650)) + grid.drop(2), page.detect(),
+                grid.take(3) + Box(320, 530, 480, 650) + grid.drop(3), page.detect(),
             )
         }
     }
 
     @Test
-    fun showsInsetFirstIfTogetherWouldBeTheWholePage() {
+    fun showsInsetInOrderIfTogetherWouldBeTheWholePage() {
         val four = listOf(
             Box(30, 30, 290, 440), Box(310, 30, 570, 440),
             Box(30, 460, 290, 870), Box(310, 460, 570, 870),
@@ -207,8 +207,14 @@ class PanelDetectorTest {
         val inset = Box(200, 330, 400, 570)
         for (halo in listOf(0, 8)) {
             val page = Page().scenes(four).inset(inset, halo)
-            assertBoxes(listOf(inset) + four, page.detect())
+            assertBoxes(four.take(2) + inset + four.drop(2), page.detect())
         }
+        // Two insets: each has its own place, the left one before the right one.
+        val rows = listOf(Box(30, 30, 570, 440), Box(30, 460, 570, 870))
+        val insets = listOf(Box(80, 350, 240, 550), Box(360, 350, 520, 550))
+        val page = Page().scenes(rows)
+        insets.forEach { page.inset(it, halo = 8) }
+        assertBoxes(rows.take(1) + insets + rows.drop(1), page.detect())
     }
 
     @Test
@@ -220,7 +226,7 @@ class PanelDetectorTest {
             panels.forEach { p -> fill(p) { x, y -> 10 + (x / 9 * 31 + y / 7 * 17) % 40 } }
             inset(inset, 12)
         }
-        assertBoxes(listOf(inset) + panels, page.detect())
+        assertBoxes(panels.take(2) + inset + panels.drop(2), page.detect())
     }
 
     @Test
