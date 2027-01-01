@@ -27,7 +27,7 @@ import eu.kutscheid.comicreader.Storage
 import eu.kutscheid.comicreader.StoredCopy
 import eu.kutscheid.comicreader.ui.theme.ComicReaderTheme
 
-/** App-wide settings: storage used by downloaded books, and the library licenses. */
+/** App-wide settings: storage used by downloaded books, feedback, and the library licenses. */
 @Composable
 fun SettingsScreen(storage: Storage?, viewModel: AppViewModel, onBack: () -> Unit) {
     var librariesOpen by rememberSaveable { mutableStateOf(false) }
@@ -80,6 +80,7 @@ private fun SettingsContent(
             item { Header(stringResource(R.string.storage)) }
             if (storage != null) storageItems(storage, onDelete, onClear)
             item { Hint(stringResource(R.string.storage_hint)) }
+            feedbackItems()
             item { Header(stringResource(R.string.about)) }
             item {
                 ListItem(

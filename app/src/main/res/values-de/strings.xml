@@ -37,6 +37,14 @@
     <string name="storage_clear_question">Alle heruntergeladenen Bücher löschen?</string>
     <string name="storage_clear_explanation">Sie bleiben mit ihrer Leseposition in der Liste und werden beim Öffnen erneut heruntergeladen.</string>
     <string name="delete">Löschen</string>
+    <string name="feedback">Hilfe und Feedback</string>
+    <string name="report_problem">Problem melden</string>
+    <string name="report_problem_hint">Etwas funktioniert nicht? Eröffne ein Issue auf GitHub. App-Version und Gerät werden für dich eingetragen.</string>
+    <string name="suggest_feature">Funktion vorschlagen</string>
+    <string name="suggest_feature_hint">Dir fehlt etwas? Beschreibe deine Idee auf GitHub.</string>
+    <string name="contribute">Bei der Entwicklung helfen</string>
+    <string name="contribute_hint">Comic Reader ist Open Source. Pull Requests auf GitHub sind willkommen.</string>
+    <string name="error_link">Es gibt keine App, die Webseiten öffnen kann.</string>
     <string name="about">Über die App</string>
     <string name="open_source_libraries">Open-Source-Bibliotheken</string>
     <string name="next">Weiter</string>

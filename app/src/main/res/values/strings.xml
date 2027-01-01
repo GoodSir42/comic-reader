@@ -37,6 +37,14 @@
     <string name="storage_clear_question">Delete all downloaded books?</string>
     <string name="storage_clear_explanation">They stay in your list with their reading position and are downloaded again when you open them.</string>
     <string name="delete">Delete</string>
+    <string name="feedback">Help and feedback</string>
+    <string name="report_problem">Report a problem</string>
+    <string name="report_problem_hint">Something is broken? Open an issue on GitHub. App version and device are filled in for you.</string>
+    <string name="suggest_feature">Suggest a feature</string>
+    <string name="suggest_feature_hint">Something is missing? Describe your idea on GitHub.</string>
+    <string name="contribute">Help with the development</string>
+    <string name="contribute_hint">Comic Reader is open source. Pull requests on GitHub are welcome.</string>
+    <string name="error_link">There is no app to open web pages.</string>
     <string name="about">About</string>
     <string name="open_source_libraries">Open source libraries</string>
     <string name="next">Next</string>

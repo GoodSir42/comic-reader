@@ -1,0 +1,64 @@
+name: Report a problem
+description: Something is broken or does not work as expected
+labels: [ bug ]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping to improve Comic Reader! Issues are public, so please leave out anything private.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: And what did you expect to happen instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be reproduced?
+      placeholder: |
+        1. Open a comic
+        2. …
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: What is it about?
+      options:
+        - Panels are not recognized correctly
+        - Reading and turning pages
+        - Opening files or folders
+        - Library and covers
+        - Settings and storage
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: format
+    attributes:
+      label: File format
+      options:
+        - CBZ
+        - PDF
+        - Both
+        - Does not matter
+  - type: textarea
+    id: comic
+    attributes:
+      label: Comic and page
+      description: |
+        For problems with a certain comic: its title and the page number. A screenshot of the page helps a lot,
+        but please only share what you are allowed to. Never attach whole comics.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Filled in if you come from the app's settings.
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      description: Filled in if you come from the app's settings.
+      placeholder: Pixel 9, Android 16
