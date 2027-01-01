@@ -215,7 +215,7 @@ private fun TopBar(title: String, onClose: () -> Unit, onSettings: () -> Unit) {
 }
 
 @Composable
-private fun PageBar(frame: Frame, pageCount: Int, onGoTo: (Int) -> Unit) {
+internal fun PageBar(frame: Frame, pageCount: Int, onGoTo: (Int) -> Unit) {
     val page = frame.spread.position.page
     var dragged by remember(page) { mutableStateOf<Float?>(null) }
     Surface(Modifier.fillMaxWidth()) {
@@ -233,15 +233,26 @@ private fun PageBar(frame: Frame, pageCount: Int, onGoTo: (Int) -> Unit) {
                 else stringResource(R.string.page_progress, target + 1, pageCount),
             )
             if (pageCount > 1) {
+                // The state keeps its own value: it follows neither the finger nor the page by itself.
+                val state = rememberSliderState(
+                    value = page.toFloat(),
+                    trackRange = 0f..(pageCount - 1).toFloat()
+                )
+                LaunchedEffect(state, page) {
+                    if (!state.isDragging) state.value = page.toFloat()
+                }
                 Slider(
-                    state = rememberSliderState(
-                        value = dragged ?: page.toFloat(),
-                        trackRange = 0f..(pageCount - 1).toFloat()
-                    ),
-                    onValueChange = { dragged = it },
+                    state = state,
+                    onValueChange = {
+                        dragged = it
+                        state.value = it
+                    },
                     onValueChangeFinished = {
-                        dragged?.let { onGoTo(it.roundToInt()) }
+                        // Stays on the chosen page while that is loading.
+                        val chosen = state.value.roundToInt()
+                        state.value = chosen.toFloat()
                         dragged = null
+                        onGoTo(chosen)
                     }
                 )
             }

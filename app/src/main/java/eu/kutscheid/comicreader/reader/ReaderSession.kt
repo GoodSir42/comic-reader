@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.util.Log
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import eu.kutscheid.comicreader.data.Book
 import eu.kutscheid.comicreader.data.BookSettings
@@ -15,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -119,13 +121,14 @@ class ReaderSession(
 
     private suspend fun show(spread: Spread) {
         val mode = mode()
-        val images = spread.pages.map { image(it) }.map { it.await() }
+        val images = spread.pages.map { image(it) }.awaitAll()
         val panels = images[0].panels.size
         val safe = spread.copy(
             position = spread.position.copy(panel = spread.position.panel.coerceIn(0, panels - 1)),
         )
         _frame.value = Frame(safe, mode, images)
         for (page in listOf(spread.pages.last() + 1, spread.pages.first() - 1)) {
+            // cache next page
             if (page in 0 until pageCount) image(page)
         }
     }
@@ -139,7 +142,9 @@ class ReaderSession(
         cache[page]?.let { return it }
         val image = scope.async(Dispatchers.IO) { load(page) }
         cache[page] = image
-        while (cache.size > CACHED_PAGES) cache.remove(cache.keys.first())
+        while (cache.size > CACHED_PAGES) {
+            cache.remove(cache.keys.first())
+        }
         return image
     }
 
@@ -187,7 +192,7 @@ fun detectPanels(bitmap: Bitmap): List<RectF> {
 }
 
 private fun errorPage(page: Int): Bitmap {
-    val bitmap = Bitmap.createBitmap(800, 1200, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(800, 1200)
     bitmap.eraseColor(Color.DKGRAY)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
