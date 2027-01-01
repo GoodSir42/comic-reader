@@ -1,6 +1,7 @@
 package eu.kutscheid.comicreader.data
 
 import android.content.Context
+import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -10,10 +11,14 @@ import android.provider.OpenableColumns
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
+import co.touchlab.kermit.Logger
+import org.koin.core.annotation.Single
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.security.MessageDigest
+
+private val log = Logger.withTag("Documents")
 
 data class Folder(val treeUri: Uri, val documentId: String, val name: String)
 
@@ -28,9 +33,27 @@ sealed interface FolderEntry {
 }
 
 /** Storage Access Framework helpers. All functions block. */
+@Single
 class Documents(private val context: Context) {
     private val resolver = context.contentResolver
     private val cacheDir = File(context.cacheDir, "books")
+
+    /** Keeps access beyond this session, as far as the provider allows it. */
+    fun keepAccess(uri: Uri) {
+        try {
+            resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (e: SecurityException) {
+            log.i(e) { "Provider only grants temporary access" }
+        }
+    }
+
+    fun releaseAccess(uri: Uri) {
+        try {
+            resolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            // Nothing persisted, e.g. a book that was opened through a folder.
+        }
+    }
 
     /** Same document, same key, whether it was picked directly or found through a folder. */
     fun keyOf(uri: Uri): String {

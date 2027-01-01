@@ -2,10 +2,12 @@ package eu.kutscheid.comicreader.download
 
 import android.Manifest
 import android.app.NotificationManager
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.system.Os
 import androidx.test.platform.app.InstrumentationRegistry
+import eu.kutscheid.comicreader.MainActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -23,15 +25,18 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.koin.core.context.GlobalContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import kotlin.time.Duration.Companion.milliseconds
 
 /** Downloads from pipes, which deliver just as much as the test has written. */
+@Suppress("BlockingMethodInNonBlockingContext")
 class DownloadsTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
-    private val downloads = Downloads.of(context)
+    private val downloads = GlobalContext.get().get<Downloads>()
+    private val readyNotification = GlobalContext.get().get<ReadyNotification>()
     private val pipes = mutableListOf<File>()
     private val stored = mutableListOf<File>()
 
@@ -48,11 +53,17 @@ class DownloadsTest {
     private fun test(block: suspend CoroutineScope.() -> Unit) =
         runBlocking(Dispatchers.IO) { withTimeout(10_000.milliseconds, block) }
 
+    private fun allowNotifications() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     @After
     fun cleanUp() {
         downloads.cancel()
         downloads.appVisible = false
-        pipes.forEach { ReadyNotification.cancel(context, Uri.fromFile(it)) }
+        pipes.forEach { readyNotification.cancel(Uri.fromFile(it)) }
         (pipes + stored).forEach { it.delete() }
     }
 
@@ -116,10 +127,7 @@ class DownloadsTest {
 
     @Test
     fun notifiesOnlyWhileTheAppIsNotVisible() = test {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            InstrumentationRegistry.getInstrumentation().uiAutomation
-                .grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
-        }
+        allowNotifications()
         val manager = context.getSystemService(NotificationManager::class.java)
         for (visible in listOf(true, false)) {
             downloads.appVisible = visible
@@ -130,9 +138,31 @@ class DownloadsTest {
             stored += book.await()
             delay(500.milliseconds)
             val shown = manager.activeNotifications.any { it.tag == uri.toString() }
-            ReadyNotification.cancel(context, uri)
+            readyNotification.cancel(uri)
             assertEquals(!visible, shown)
         }
+    }
+
+    /** With a job or a service, depending on the version of Android. */
+    @Test
+    fun showsProgressThatCanBeCancelled() = test {
+        allowNotifications()
+        // Neither may be started while the app is in the background.
+        val activity = InstrumentationRegistry.getInstrumentation().startActivitySync(
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        val manager = context.getSystemService(NotificationManager::class.java)
+        fun progress() = manager.activeNotifications.find { it.id == DownloadNotification.ID }
+        val pipe = pipe("progress.cbz")
+        val waiting = async { runCatching { downloads.get(Uri.fromFile(pipe), "Progress") } }
+        FileOutputStream(pipe).use {
+            it.write(1)
+            while (progress() == null) delay(50.milliseconds)
+            progress()!!.notification.actions.single().actionIntent.send()
+            assertTrue(waiting.await().exceptionOrNull() is CancellationException)
+            while (progress() != null) delay(50.milliseconds)
+        }
+        activity.finish()
     }
 
     @Test

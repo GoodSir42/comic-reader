@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -20,8 +19,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import eu.kutscheid.comicreader.R
-import eu.kutscheid.comicreader.Storage
-import eu.kutscheid.comicreader.StoredCopy
 import eu.kutscheid.comicreader.ui.theme.ComicReaderTheme
 
 internal fun LazyListScope.storageItems(
@@ -53,12 +50,11 @@ private fun CopyRow(copy: StoredCopy, onDelete: () -> Unit) {
     ListItem(
         leadingContent = { Icon(painterResource(R.drawable.ic_book), null) },
         trailingContent = {
-            IconButton(onDelete) {
-                Icon(
-                    painterResource(R.drawable.ic_close),
-                    stringResource(R.string.storage_delete, title),
-                )
-            }
+            IconAction(
+                R.drawable.ic_close,
+                stringResource(R.string.storage_delete, title),
+                onDelete
+            )
         },
         supportingContent = { Text(fileSize(copy.bytes)) },
         content = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },

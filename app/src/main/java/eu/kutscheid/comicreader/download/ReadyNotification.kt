@@ -10,14 +10,13 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import eu.kutscheid.comicreader.MainActivity
 import eu.kutscheid.comicreader.R
+import org.koin.core.annotation.Single
 
 /** Tells the user that a book was downloaded; a tap opens it. One per book. */
-object ReadyNotification {
-    private const val CHANNEL = "ready"
-    private const val ID = 2
-
+@Single
+class ReadyNotification(private val context: Context) {
     @SuppressLint("MissingPermission") // Without the permission, the system ignores it.
-    fun show(context: Context, uri: Uri, title: String) {
+    fun show(uri: Uri, title: String) {
         val manager = NotificationManagerCompat.from(context)
         // Not silent, unlike the progress of a download.
         manager.createNotificationChannel(
@@ -42,6 +41,11 @@ object ReadyNotification {
         manager.notify(uri.toString(), ID, notification)
     }
 
-    fun cancel(context: Context, uri: Uri) =
+    fun cancel(uri: Uri) =
         NotificationManagerCompat.from(context).cancel(uri.toString(), ID)
+
+    private companion object {
+        const val CHANNEL = "ready"
+        const val ID = 2
+    }
 }

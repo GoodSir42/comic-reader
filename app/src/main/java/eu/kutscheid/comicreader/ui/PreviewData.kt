@@ -7,10 +7,6 @@ import android.graphics.RectF
 import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
 import com.mikepenz.aboutlibraries.Libs
-import eu.kutscheid.comicreader.FolderListing
-import eu.kutscheid.comicreader.Storage
-import eu.kutscheid.comicreader.StoredCopy
-import eu.kutscheid.comicreader.UiState
 import eu.kutscheid.comicreader.data.Book
 import eu.kutscheid.comicreader.data.Folder
 import eu.kutscheid.comicreader.data.FolderEntry
@@ -27,8 +23,8 @@ internal object PreviewData {
 
     val book = Book("1", uri, "Sample comic, volume 1", pageCount = 24, position = Position(4))
 
-    val library = UiState(
-        recent = listOf(
+    val library = LibraryUiState(
+        recent = (listOf(
             book,
             book.copy(
                 key = "2", position = Position(0),
@@ -40,12 +36,12 @@ internal object PreviewData {
                 position = Position(it * 3 - 1),
                 title = "Sample comic, volume $it"
             )
-        },
+        }).map { ListedBook(it) },
         folders = listOf(folder),
     )
 
-    val listing = FolderListing(
-        folder,
+    val folderState = FolderUiState(
+        folder.name,
         listOf(
             FolderEntry.SubFolder(folder.copy(name = "Series")),
             FolderEntry.Comic(uri, "Volume 1.cbz"),

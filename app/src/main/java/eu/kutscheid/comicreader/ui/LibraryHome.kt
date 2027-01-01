@@ -12,11 +12,17 @@ import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -25,7 +31,6 @@ import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import eu.kutscheid.comicreader.R
-import eu.kutscheid.comicreader.UiState
 import eu.kutscheid.comicreader.ui.theme.ComicReaderTheme
 
 private val EDGE = 16.dp
@@ -44,11 +49,21 @@ internal object CoverColumns : GridCells {
 
 /** The comic read last, the folders, and the covers of all other comics opened so far. */
 @Composable
-internal fun Home(state: UiState, actions: LibraryActions, padding: PaddingValues) {
+internal fun Home(state: LibraryUiState, actions: LibraryActions, padding: PaddingValues) {
     val direction = LocalLayoutDirection.current
+    val current = state.recent.firstOrNull()
+    val grid = rememberLazyGridState()
+    // Otherwise the grid would hold on to the items below, and leave the new book out of view.
+    var shownKey by rememberSaveable { mutableStateOf(current?.book?.key) }
+    LaunchedEffect(current?.book?.key) {
+        if (shownKey == current?.book?.key) return@LaunchedEffect
+        shownKey = current?.book?.key
+        grid.scrollToItem(0)
+    }
     LazyVerticalGrid(
         columns = CoverColumns,
         modifier = Modifier.fillMaxSize(),
+        state = grid,
         contentPadding = PaddingValues(
             start = padding.calculateStartPadding(direction) + EDGE,
             top = padding.calculateTopPadding() + 8.dp,
@@ -58,13 +73,12 @@ internal fun Home(state: UiState, actions: LibraryActions, padding: PaddingValue
         horizontalArrangement = Arrangement.spacedBy(GAP),
         verticalArrangement = Arrangement.spacedBy(GAP),
     ) {
-        val current = state.recent.firstOrNull()
         if (current != null) {
             wideItem("current") {
                 ContinueCard(
-                    current, actions.coverFile(current),
-                    onOpen = { actions.openBook(current.uri) },
-                    onRemove = { actions.removeBook(current) },
+                    current.book, current.cover,
+                    onOpen = { actions.openBook(current.book.uri) },
+                    onRemove = { actions.removeBook(current.book) },
                 )
             }
         } else if (state.folders.isEmpty()) {
@@ -81,7 +95,7 @@ internal fun Home(state: UiState, actions: LibraryActions, padding: PaddingValue
             items(state.folders, key = { "folder ${it.treeUri}" }) { folder ->
                 FolderTile(
                     folder.name,
-                    onOpen = { actions.enterFolder(folder) },
+                    onOpen = { actions.openFolder(folder) },
                     onRemove = { actions.removeFolder(folder) },
                     Modifier.animateItem(),
                 )
@@ -90,9 +104,9 @@ internal fun Home(state: UiState, actions: LibraryActions, padding: PaddingValue
         val others = state.recent.drop(1)
         if (others.isNotEmpty()) {
             wideItem("recent") { Heading(stringResource(R.string.recent)) }
-            items(others, key = { "book ${it.key}" }) { book ->
+            items(others, key = { "book ${it.book.key}" }) { [book, cover] ->
                 BookTile(
-                    book, actions.coverFile(book),
+                    book, cover,
                     onOpen = { actions.openBook(book.uri) },
                     onRemove = { actions.removeBook(book) },
                     Modifier.animateItem(),

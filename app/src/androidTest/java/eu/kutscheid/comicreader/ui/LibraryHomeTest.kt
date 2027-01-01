@@ -2,6 +2,9 @@ package eu.kutscheid.comicreader.ui
 
 import android.net.Uri
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -13,7 +16,6 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
 import eu.kutscheid.comicreader.R
-import eu.kutscheid.comicreader.UiState
 import eu.kutscheid.comicreader.data.Book
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -29,7 +31,7 @@ class LibraryHomeTest {
 
     private fun show() = compose.setContent {
         Home(
-            UiState(recent = books),
+            LibraryUiState(recent = books.map { ListedBook(it) }),
             LibraryActions(openBook = { opened += it }, removeBook = { removed += it }),
             PaddingValues(),
         )
@@ -59,5 +61,18 @@ class LibraryHomeTest {
         }
         assertEquals(listOf(books[0], books[2]), removed)
         assertEquals(emptyList<Uri>(), opened)
+    }
+
+    @Test
+    fun showsAnotherCurrentComicFromTheTop() {
+        var state by mutableStateOf(LibraryUiState())
+        compose.setContent { Home(state, LibraryActions(), PaddingValues()) }
+        for (current in listOf(books[0], books[4])) {
+            val recent = listOf(current) + (books - current)
+            state = LibraryUiState(recent = recent.map { ListedBook(it) })
+            compose.onNodeWithText(text(R.string.continue_reading)).assertIsDisplayed()
+            compose.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasText(recent.last().title))
+        }
     }
 }

@@ -11,6 +11,7 @@ import eu.kutscheid.comicreader.reader.Position
 import eu.kutscheid.comicreader.reader.ScreenClass
 import eu.kutscheid.comicreader.reader.ViewMode
 import org.json.JSONObject
+import org.koin.core.annotation.Single
 import java.io.File
 import kotlin.math.min
 
@@ -41,6 +42,7 @@ data class Book(
 )
 
 /** Remembers opened books with their settings and position, and the folders the user added. */
+@Single
 class Library(context: Context) {
     private val books = context.getSharedPreferences("books", Context.MODE_PRIVATE)
     private val folders = context.getSharedPreferences("folders", Context.MODE_PRIVATE)

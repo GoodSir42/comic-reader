@@ -5,16 +5,16 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
-import android.util.Log
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
+import co.touchlab.kermit.Logger
 import eu.kutscheid.comicreader.data.Book
 import eu.kutscheid.comicreader.data.BookSettings
 import eu.kutscheid.comicreader.data.ComicSource
 import eu.kutscheid.comicreader.panels.PanelDetector
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
@@ -25,7 +25,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.koin.core.annotation.Named
 import kotlin.math.max
+
+private val log = Logger.withTag("ReaderSession")
 
 /** A decoded page; [panels] are fractions (0..1) of the page size, in reading order. */
 class PageImage(val index: Int, val bitmap: Bitmap, val panels: List<RectF>)
@@ -37,12 +40,14 @@ class Frame(val spread: Spread, val mode: ViewMode, val images: List<PageImage>)
         get() = if (mode == ViewMode.PANELS) images[0].panels[spread.position.panel] else null
 }
 
-/** An open book. Main-thread only; page work happens on [Dispatchers.IO]. */
+/** An open book. Main-thread only; page work happens on [ioDispatcher]. */
 class ReaderSession(
     book: Book,
     private val source: ComicSource,
     private val scope: CoroutineScope,
     private var screen: ScreenClass,
+    @Named("IODispatcher")
+    private val ioDispatcher: CoroutineDispatcher,
     private val onBookChanged: (Book) -> Unit,
 ) {
     private val _book = MutableStateFlow(book)
@@ -61,7 +66,7 @@ class ReaderSession(
 
     private val pageInfo = object : PageInfo {
         override suspend fun panelCount(page: Int) = image(page).await().panels.size
-        override suspend fun isWide(page: Int) = withContext(Dispatchers.IO) {
+        override suspend fun isWide(page: Int) = withContext(ioDispatcher) {
             // An unreadable page counts as a normal one; rendering reports the problem.
             runCatching { source.pageSize(page) }.getOrNull()?.let { it.width > it.height } == true
         }
@@ -80,11 +85,11 @@ class ReaderSession(
         // Does not hold up the page to be read.
         val shown = frame.first { it != null }!!.images.first()
         if (shown.index == 0) return shown.bitmap
-        return withContext(Dispatchers.IO) {
+        return withContext(ioDispatcher) {
             try {
                 source.render(0)
             } catch (e: Exception) {
-                Log.w("ReaderSession", "No cover", e) // E.g. closed in the meantime.
+                log.w(e) { "No cover" } // E.g. closed in the meantime.
                 null
             }
         }
@@ -107,9 +112,10 @@ class ReaderSession(
     }
 
     /** Stops all work and closes the file without blocking the caller. */
-    fun close(closeScope: CoroutineScope) {
+    fun close() {
         scope.cancel()
-        closeScope.launch(Dispatchers.IO) { source.close() }
+        // Outlives the session's own scope, but only for a moment.
+        CoroutineScope(ioDispatcher).launch { source.close() }
     }
 
     private fun navigate(target: suspend (Navigator, Spread) -> Spread?) {
@@ -156,7 +162,7 @@ class ReaderSession(
 
     private fun image(page: Int): Deferred<PageImage> {
         cache[page]?.let { return it }
-        val image = scope.async(Dispatchers.IO) { load(page) }
+        val image = scope.async(ioDispatcher) { load(page) }
         cache[page] = image
         while (cache.size > CACHED_PAGES) {
             cache.remove(cache.keys.first())
@@ -169,7 +175,7 @@ class ReaderSession(
         bitmap.setHasMipMap(true) // Smooth when shown smaller than decoded.
         PageImage(page, bitmap, detectPanels(bitmap))
     } catch (e: Exception) {
-        Log.w("ReaderSession", "Cannot show page $page", e)
+        log.w(e) { "Cannot show page $page" }
         PageImage(page, errorPage(page), listOf(RectF(0f, 0f, 1f, 1f)))
     }
 

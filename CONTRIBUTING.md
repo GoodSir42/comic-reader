@@ -27,9 +27,11 @@ The debug version is installed next to the one from the store.
 Everything is in `app/src/main/java/eu/kutscheid/comicreader`:
 
 - `data`: opening CBZ and PDF files, folders, and the list of books
+- `download`: copying books from cloud storage
+- `navigation`: the routes and how the app gets from one screen to another
 - `panels`: finding the panels on a page
 - `reader`: reading position, view modes and turning pages
-- `ui`: the screens, built with Jetpack Compose
+- `ui`: the screens, built with Jetpack Compose, and their view models
 
 ## Before you open a pull request
 

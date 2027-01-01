@@ -1,6 +1,5 @@
 package eu.kutscheid.comicreader.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -8,19 +7,16 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -31,39 +27,48 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.LifecycleStartEffect
 import eu.kutscheid.comicreader.R
+import eu.kutscheid.comicreader.navigation.NavEvent
+import eu.kutscheid.comicreader.navigation.NavigationEffect
+import eu.kutscheid.comicreader.navigation.ReaderRoute
 import eu.kutscheid.comicreader.reader.Frame
-import eu.kutscheid.comicreader.reader.ReaderSession
 import eu.kutscheid.comicreader.reader.ScreenClass
 import eu.kutscheid.comicreader.reader.ViewMode
 import eu.kutscheid.comicreader.ui.theme.ComicReaderTheme
+import org.koin.androidx.compose.koinViewModel
+import org.koin.core.parameter.parametersOf
 
 /** Connects [ReaderContent] to an open book. */
 @Composable
-fun ReaderScreen(session: ReaderSession, screen: ScreenClass, onClose: () -> Unit) {
-    val book by session.book.collectAsState()
-    val frame by session.frame.collectAsState()
-    var controls by rememberSaveable { mutableStateOf(false) }
-    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+fun ReaderScreen(route: ReaderRoute, onNavigate: (NavEvent) -> Unit) {
+    val screen = ScreenClass.of(LocalConfiguration.current.smallestScreenWidthDp)
+    val viewModel = koinViewModel<ReaderViewModel> { parametersOf(route, screen) }
+    val state by viewModel.state.collectAsState()
+    NavigationEffect(viewModel.navigation, onNavigate)
+    LaunchedEffect(screen) { viewModel.setScreen(screen) }
+    LifecycleStartEffect(viewModel) {
+        viewModel.shown()
+        onStopOrDispose {}
+    }
 
-    BackHandler(onBack = onClose)
-    Immersive(hideBars = !controls)
+    Immersive(hideBars = !state.controlsVisible)
     ReaderContent(
-        title = book.title,
-        shown = frame,
-        pageCount = session.pageCount,
-        controls = controls,
-        onNext = session::next,
-        onPrevious = session::previous,
-        onGoToPage = session::goToPage,
-        onToggleControls = { controls = !controls },
-        onOpenSettings = { settingsOpen = true },
-        onClose = onClose,
+        title = state.title,
+        shown = state.frame,
+        pageCount = state.pageCount,
+        controls = state.controlsVisible,
+        onNext = viewModel::next,
+        onPrevious = viewModel::previous,
+        onGoToPage = viewModel::goToPage,
+        onToggleControls = viewModel::toggleControls,
+        onOpenSettings = viewModel::openSettings,
+        onClose = viewModel::close,
     )
-    if (settingsOpen) {
+    if (state.settingsOpen) {
         SettingsSheet(
-            book.settings, screen, session::updateSettings,
-            onDismiss = { settingsOpen = false },
+            state.settings, state.screen, viewModel::updateSettings,
+            onDismiss = viewModel::closeSettings,
         )
     }
 }
@@ -88,7 +93,7 @@ private fun ReaderContent(
             .background(Color.Black)
     ) {
         if (shown == null) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center))
+            Loading()
         } else {
             val pages = pageLabel(shown, pageCount)
             val description = if (shown.mode == ViewMode.PANELS) {

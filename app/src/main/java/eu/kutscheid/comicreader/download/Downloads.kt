@@ -1,12 +1,12 @@
 package eu.kutscheid.comicreader.download
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import eu.kutscheid.comicreader.data.Documents
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.koin.core.annotation.Named
+import org.koin.core.annotation.Single
 import java.io.File
 
 /** A book being copied to the device; [total] is null if the provider does not tell the size. */
@@ -21,13 +23,20 @@ data class Download(val uri: Uri, val title: String, val bytes: Long = 0, val to
 
 /**
  * Copies remote books to the device, one at a time. Downloads do not belong to a screen: they go on
- * while the app is in the background, for which [DownloadService] keeps the process running.
+ * while the app is in the background, for which [DownloadJob] or [DownloadService] keeps the
+ * process running.
  */
-class Downloads private constructor(private val context: Context) {
+@Single
+class Downloads(
+    private val context: Context,
+    private val documents: Documents,
+    private val readyNotification: ReadyNotification,
+    @Named("IODispatcher")
+    ioDispatcher: CoroutineDispatcher,
+) {
     private class Running(val uri: Uri, val job: Job, val result: CompletableDeferred<File>)
 
-    private val documents = Documents(context)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private var running: Running? = null
 
     private val _current = MutableStateFlow<Download?>(null)
@@ -69,7 +78,7 @@ class Downloads private constructor(private val context: Context) {
                     }
                 }
                 // Before finishing, as the process may be stopped from then on.
-                if (!appVisible) ReadyNotification.show(context, uri, title)
+                if (!appVisible) readyNotification.show(uri, title)
                 finish(result)
                 result.complete(file)
             } catch (e: Exception) {
@@ -78,7 +87,8 @@ class Downloads private constructor(private val context: Context) {
             }
         }
         running = Running(uri, job, result)
-        DownloadService.start(context)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) DownloadJob.start(context)
+        else DownloadService.start(context)
         return result
     }
 
@@ -87,14 +97,5 @@ class Downloads private constructor(private val context: Context) {
         if (running?.result !== result) return
         running = null
         _current.value = null
-    }
-
-    companion object {
-        @SuppressLint("StaticFieldLeak") // The application context lives as long as the process.
-        private var instance: Downloads? = null
-
-        @Synchronized
-        fun of(context: Context): Downloads =
-            instance ?: Downloads(context.applicationContext).also { instance = it }
     }
 }
