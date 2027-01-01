@@ -1,11 +1,16 @@
 package eu.kutscheid.comicreader.ui
 
+import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -24,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +82,9 @@ fun LibraryScreen(state: UiState, viewModel: AppViewModel) {
         // Stripped-down devices without a system file picker.
     }
 
+    val downloading by viewModel.downloading.collectAsState(false)
+    if (downloading) AskForNotifications()
+
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     if (settingsOpen) {
         SettingsScreen(state.storage, viewModel, onBack = { settingsOpen = false })
@@ -100,6 +109,20 @@ fun LibraryScreen(state: UiState, viewModel: AppViewModel) {
             coverFile = viewModel::coverFile,
         ),
     )
+}
+
+/** The progress of downloads is shown in a notification, too. Does not insist if the user said no. */
+@Composable
+private fun AskForNotifications() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val activity = LocalActivity.current ?: return
+    val launcher = rememberLauncherForActivityResult(RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        val granted = activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+        val declined = activity.shouldShowRequestPermissionRationale(permission)
+        if (!granted && !declined) launcher.launch(permission)
+    }
 }
 
 @Composable

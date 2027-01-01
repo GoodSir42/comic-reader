@@ -88,10 +88,10 @@ class Documents(private val context: Context) {
 
     /**
      * Opens the document for random access, which both Zip and PDF need. Files on the device are
-     * read in place; anything else, e.g. from a cloud provider, is copied to the cache first.
-     * [ensureActive] is called regularly while copying and may throw to stop it.
+     * read in place; for anything else, e.g. from a cloud provider, this needs an unchanged copy.
+     * Returns null if there is none, see [download].
      */
-    fun open(uri: Uri, ensureActive: () -> Unit): ParcelFileDescriptor {
+    fun open(uri: Uri): ParcelFileDescriptor? {
         if (uri.authority in LOCAL_PROVIDERS) {
             val file = resolver.openFileDescriptor(uri, "r")
                 ?: throw FileNotFoundException(uri.toString())
@@ -101,9 +101,11 @@ class Documents(private val context: Context) {
             }
             file.close()
         }
-        return ParcelFileDescriptor.open(
-            localCopy(uri, ensureActive), ParcelFileDescriptor.MODE_READ_ONLY,
-        )
+        val version = version(uri) ?: return null
+        val copy = File(cacheDir, "${keyOf(uri)}-$version")
+        if (!copy.exists()) return null
+        copy.setLastModified(System.currentTimeMillis())
+        return ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
     private fun isSeekable(file: ParcelFileDescriptor) = try {
@@ -128,33 +130,36 @@ class Documents(private val context: Context) {
 
     fun freeSpace(): Long = context.cacheDir.usableSpace
 
-    /** An unchanged copy is reused. */
-    private fun localCopy(uri: Uri, ensureActive: () -> Unit): File {
+    /**
+     * Copies the document to the cache. [onProgress] is called regularly with the bytes copied so
+     * far and the size, if known; it may throw to stop.
+     */
+    fun download(uri: Uri, onProgress: (Long, Long?) -> Unit): File {
         val key = keyOf(uri)
         val version = version(uri)
         cacheDir.mkdirs()
-        if (version != null) {
-            val existing = File(cacheDir, "$key-$version")
-            if (existing.exists()) {
-                existing.setLastModified(System.currentTimeMillis())
-                return existing
-            }
-        }
         cacheDir.listFiles { f -> f.name.startsWith(key) || f.name.endsWith(".part") }
             ?.forEach { it.delete() }
         trimCache()
-        val part = File(cacheDir, "$key.part")
+        // Not shared with a stopped download that is still about to clean up.
+        val part = File.createTempFile("$key.", ".part", cacheDir)
+        val total = size(uri)
         try {
             val input = resolver.openInputStream(uri) ?: throw FileNotFoundException(uri.toString())
             input.use { from ->
                 part.outputStream().use { to ->
                     val buffer = ByteArray(1 shl 17)
+                    var copied = 0L
                     while (true) {
-                        ensureActive()
+                        onProgress(copied, total)
                         val n = from.read(buffer)
                         if (n < 0) break
                         to.write(buffer, 0, n)
+                        copied += n
                     }
+                    onProgress(copied, total) // May have been stopped during the last read.
+                    // A provider that fails halfway often just ends the stream.
+                    if (total != null && copied < total) throw IOException("Incomplete download")
                 }
             }
             val target = File(cacheDir, "$key-${version ?: "unversioned"}")
@@ -164,6 +169,11 @@ class Documents(private val context: Context) {
             part.delete()
         }
     }
+
+    private fun size(uri: Uri): Long? =
+        resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
+            if (it.moveToFirst()) it.string(OpenableColumns.SIZE)?.toLongOrNull() else null
+        }?.takeIf { it > 0 }
 
     /** Size and modification time as far as known, or null if the provider reports neither. */
     private fun version(uri: Uri): String? = try {

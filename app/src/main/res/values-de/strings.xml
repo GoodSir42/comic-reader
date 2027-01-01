@@ -11,6 +11,11 @@
     <string name="remove">Aus der Liste entfernen</string>
     <string name="more_options">Weitere Optionen</string>
     <string name="opening">Buch wird geöffnet …</string>
+    <string name="downloads">Downloads</string>
+    <string name="downloading">Wird heruntergeladen …</string>
+    <string name="download_progress">%1$s von %2$s</string>
+    <string name="finished_downloads">Fertige Downloads</string>
+    <string name="ready_to_read">Bereit zum Lesen</string>
     <string name="error_unsupported">Diese Datei ist keine lesbare CBZ- oder PDF-Datei.</string>
     <string name="error_open">Das Buch konnte nicht geöffnet werden. Vielleicht wurde es verschoben oder der Zugriff darauf ist abgelaufen.</string>
     <string name="error_folder">Der Ordner konnte nicht gelesen werden. Vielleicht wurde er verschoben oder der Zugriff darauf ist abgelaufen.</string>

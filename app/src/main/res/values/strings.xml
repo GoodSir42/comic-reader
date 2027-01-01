@@ -11,6 +11,11 @@
     <string name="remove">Remove from the list</string>
     <string name="more_options">More options</string>
     <string name="opening">Opening book…</string>
+    <string name="downloads">Downloads</string>
+    <string name="downloading">Downloading…</string>
+    <string name="download_progress">%1$s of %2$s</string>
+    <string name="finished_downloads">Finished downloads</string>
+    <string name="ready_to_read">Ready to read</string>
     <string name="error_unsupported">This file is not a readable CBZ or PDF.</string>
     <string name="error_open">The book could not be opened. It may have been moved, or access to it has expired.</string>
     <string name="error_folder">The folder could not be read. It may have been moved, or access to it has expired.</string>

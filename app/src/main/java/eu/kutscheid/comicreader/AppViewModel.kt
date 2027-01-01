@@ -3,6 +3,7 @@ package eu.kutscheid.comicreader
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.core.net.toUri
@@ -16,6 +17,7 @@ import eu.kutscheid.comicreader.data.Folder
 import eu.kutscheid.comicreader.data.FolderEntry
 import eu.kutscheid.comicreader.data.Library
 import eu.kutscheid.comicreader.data.UnsupportedComicException
+import eu.kutscheid.comicreader.download.Downloads
 import eu.kutscheid.comicreader.reader.ReaderSession
 import eu.kutscheid.comicreader.reader.ScreenClass
 import kotlinx.coroutines.CancellationException
@@ -25,10 +27,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -58,16 +62,20 @@ class AppViewModel(
 ) : AndroidViewModel(application) {
     private val documents = Documents(application)
     private val library = Library(application)
+    private val downloads = Downloads.of(application)
     private var openJob: Job? = null
     private var screen = ScreenClass.SMALL
 
     private val _state = MutableStateFlow(UiState())
     val state = _state.asStateFlow()
+    val downloading = downloads.current.map { it != null }.distinctUntilChanged()
 
     init {
         refreshLibrary()
         // Return to the open book after the system killed the process in the background.
-        savedState.get<String>(OPEN_BOOK)?.let { open(it.toUri()) }
+        val openBook = savedState.get<String>(OPEN_BOOK)?.toUri()
+        // Or to a download that went on after the app was closed.
+        (openBook ?: downloads.current.value?.uri)?.let { open(it) }
     }
 
     fun setScreen(newScreen: ScreenClass) {
@@ -80,6 +88,14 @@ class AppViewModel(
         open(uri)
     }
 
+    /** From the notification of a finished download, which may be open already. */
+    fun openDownloaded(uri: Uri) {
+        val reader = _state.value.reader
+        if (reader?.book?.value?.uri == uri) return
+        closeReader()
+        open(uri)
+    }
+
     fun open(uri: Uri) {
         if (_state.value.opening) return
         _state.update { it.copy(opening = true, error = null) }
@@ -88,12 +104,16 @@ class AppViewModel(
             try {
                 val book = withContext(Dispatchers.IO) {
                     val key = documents.keyOf(uri)
-                    source = ComicSource.open(documents.open(uri) { ensureActive() })
+                    val title = documents.displayName(uri).substringBeforeLast('.')
+                    val file = documents.open(uri) ?: ParcelFileDescriptor.open(
+                        downloads.get(uri, title), ParcelFileDescriptor.MODE_READ_ONLY,
+                    )
+                    source = ComicSource.open(file)
                     val known = library.book(key)
                     Book(
                         key = key,
                         uri = uri,
-                        title = documents.displayName(uri).substringBeforeLast('.'),
+                        title = title,
                         position = known?.position ?: Book(key, uri, "").position,
                         settings = known?.settings ?: Book(key, uri, "").settings,
                         lastOpened = System.currentTimeMillis(),
@@ -109,6 +129,8 @@ class AppViewModel(
                 saveCover(session)
             } catch (e: CancellationException) {
                 closeInBackground(source)
+                // Still active if only the download was cancelled, from its notification.
+                if (isActive) _state.update { it.copy(opening = false) }
                 throw e
             } catch (e: Exception) {
                 // Besides IOException, providers and PdfRenderer throw SecurityException etc.
@@ -124,6 +146,7 @@ class AppViewModel(
 
     fun cancelOpening() {
         openJob?.cancel()
+        downloads.cancel()
         savedState.remove<String>(OPEN_BOOK)
         _state.update { it.copy(opening = false) }
     }
