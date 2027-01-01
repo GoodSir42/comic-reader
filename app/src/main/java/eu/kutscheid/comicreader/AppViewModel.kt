@@ -28,7 +28,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -229,13 +228,11 @@ class AppViewModel(
 
     private suspend fun saveCover(session: ReaderSession) {
         val key = session.book.value.key
-        if (library.coverFile(key).exists()) return
-        val frame = session.frame.first { it != null }!!
-        val first = frame.images.first()
-        if (first.index != 0) return
         withContext(Dispatchers.IO) {
+            if (library.hasCover(key)) return@withContext
+            val cover = session.cover() ?: return@withContext
             try {
-                library.saveCover(key, first.bitmap)
+                library.saveCover(key, cover)
             } catch (e: java.io.IOException) {
                 Log.w(TAG, "Cannot save cover", e)
             }

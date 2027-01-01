@@ -34,7 +34,13 @@ internal object PreviewData {
                 key = "2", position = Position(0),
                 title = "A comic with a very long title that needs more than one line to be shown",
             ),
-        ),
+        ) + (3..8).map {
+            book.copy(
+                key = "$it",
+                position = Position(it * 3 - 1),
+                title = "Sample comic, volume $it"
+            )
+        },
         folders = listOf(folder),
     )
 

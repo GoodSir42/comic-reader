@@ -22,6 +22,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.max
@@ -71,6 +72,21 @@ class ReaderSession(
             update(book.copy(pageCount = pageCount))
             show(navigator().resolve(book.position))
             for (command in commands) command()
+        }
+    }
+
+    /** The first page, or null if it cannot be read. */
+    suspend fun cover(): Bitmap? {
+        // Does not hold up the page to be read.
+        val shown = frame.first { it != null }!!.images.first()
+        if (shown.index == 0) return shown.bitmap
+        return withContext(Dispatchers.IO) {
+            try {
+                source.render(0)
+            } catch (e: Exception) {
+                Log.w("ReaderSession", "No cover", e) // E.g. closed in the meantime.
+                null
+            }
         }
     }
 

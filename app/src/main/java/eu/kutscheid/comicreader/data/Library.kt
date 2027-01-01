@@ -2,6 +2,7 @@ package eu.kutscheid.comicreader.data
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.core.content.edit
 import androidx.core.graphics.scale
@@ -11,6 +12,7 @@ import eu.kutscheid.comicreader.reader.ScreenClass
 import eu.kutscheid.comicreader.reader.ViewMode
 import org.json.JSONObject
 import java.io.File
+import kotlin.math.min
 
 /** Per-book choices. Small and large screens are separate so foldables keep both. */
 data class BookSettings(
@@ -71,9 +73,17 @@ class Library(context: Context) {
 
     fun coverFile(key: String) = File(coverDir, "$key.jpg")
 
+    /** False also for the small covers that earlier versions stored. */
+    fun hasCover(key: String): Boolean {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(coverFile(key).path, options)
+        return options.outWidth > OLD_COVER_WIDTH
+    }
+
     fun saveCover(key: String, page: Bitmap) {
-        val width = 300
-        val height = (page.height.toLong() * width / page.width).toInt().coerceIn(1, 1200)
+        val width = min(COVER_WIDTH, page.width)
+        val height =
+            (page.height.toLong() * width / page.width).toInt().coerceIn(1, 2 * COVER_WIDTH)
         coverFile(key).outputStream().use {
             page.scale(width, height).compress(Bitmap.CompressFormat.JPEG, 85, it)
         }
@@ -101,5 +111,11 @@ class Library(context: Context) {
             ),
             lastOpened = json.optLong("lastOpened"),
         )
+    }
+
+    private companion object {
+        /** Enough for the large card on a phone. */
+        const val COVER_WIDTH = 1000
+        const val OLD_COVER_WIDTH = 300
     }
 }

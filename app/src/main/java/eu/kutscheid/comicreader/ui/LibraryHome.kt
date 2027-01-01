@@ -1,117 +1,130 @@
 package eu.kutscheid.comicreader.ui
 
-import android.graphics.BitmapFactory
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import eu.kutscheid.comicreader.R
 import eu.kutscheid.comicreader.UiState
-import eu.kutscheid.comicreader.data.Book
 import eu.kutscheid.comicreader.ui.theme.ComicReaderTheme
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.File
 
+private val EDGE = 16.dp
+private val GAP = 16.dp
+
+/** Two columns on phones; on wider screens as many as fit without the covers getting too small. */
+internal object CoverColumns : GridCells {
+    private val phone = GridCells.Fixed(2)
+    private val larger = GridCells.Adaptive(168.dp)
+
+    override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
+        val cells = if (availableSize < 560.dp.roundToPx()) phone else larger
+        return with(cells) { calculateCrossAxisCellSizes(availableSize, spacing) }
+    }
+}
+
+/** The comic read last, the folders, and the covers of all other comics opened so far. */
 @Composable
 internal fun Home(state: UiState, actions: LibraryActions, padding: PaddingValues) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
-        item {
-            Row(
-                Modifier.padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+    val direction = LocalLayoutDirection.current
+    LazyVerticalGrid(
+        columns = CoverColumns,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = padding.calculateStartPadding(direction) + EDGE,
+            top = padding.calculateTopPadding() + 8.dp,
+            end = padding.calculateEndPadding(direction) + EDGE,
+            bottom = padding.calculateBottomPadding() + EDGE,
+        ),
+        horizontalArrangement = Arrangement.spacedBy(GAP),
+        verticalArrangement = Arrangement.spacedBy(GAP),
+    ) {
+        val current = state.recent.firstOrNull()
+        if (current != null) {
+            wideItem("current") {
+                ContinueCard(
+                    current, actions.coverFile(current),
+                    onOpen = { actions.openBook(current.uri) },
+                    onRemove = { actions.removeBook(current) },
+                )
+            }
+        } else if (state.folders.isEmpty()) {
+            wideItem("empty") { Hint(stringResource(R.string.library_empty), PaddingValues()) }
+        }
+        wideItem("add") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(actions.openFile) { Text(stringResource(R.string.open_file)) }
                 OutlinedButton(actions.addFolder) { Text(stringResource(R.string.add_folder)) }
             }
         }
-        if (state.recent.isEmpty() && state.folders.isEmpty()) {
-            item { Hint(stringResource(R.string.library_empty)) }
-        }
         if (state.folders.isNotEmpty()) {
-            item { Header(stringResource(R.string.folders)) }
-            items(state.folders, key = { it.treeUri.toString() }) { folder ->
-                ListItem(
-                    modifier = Modifier.clickable { actions.enterFolder(folder) },
-                    leadingContent = { Icon(painterResource(R.drawable.ic_folder), null) },
-                    trailingContent = {
-                        RemoveButton(folder.name) { actions.removeFolder(folder) }
-                    },
-                    content = { Text(folder.name) },
+            wideItem("folders") { Heading(stringResource(R.string.folders)) }
+            items(state.folders, key = { "folder ${it.treeUri}" }) { folder ->
+                FolderTile(
+                    folder.name,
+                    onOpen = { actions.enterFolder(folder) },
+                    onRemove = { actions.removeFolder(folder) },
+                    Modifier.animateItem(),
                 )
             }
         }
-        if (state.recent.isNotEmpty()) {
-            item { Header(stringResource(R.string.recent)) }
-            items(state.recent, key = { it.key }) { book ->
-                ListItem(
-                    modifier = Modifier.clickable { actions.openBook(book.uri) },
-                    leadingContent = { Cover(book, actions.coverFile(book)) },
-                    trailingContent = { RemoveButton(book.title) { actions.removeBook(book) } },
-                    supportingContent = {
-                        Text(
-                            stringResource(
-                                R.string.page_progress, book.position.page + 1, book.pageCount,
-                            ),
-                        )
-                    },
-                    content = {
-                        Text(book.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    },
+        val others = state.recent.drop(1)
+        if (others.isNotEmpty()) {
+            wideItem("recent") { Heading(stringResource(R.string.recent)) }
+            items(others, key = { "book ${it.key}" }) { book ->
+                BookTile(
+                    book, actions.coverFile(book),
+                    onOpen = { actions.openBook(book.uri) },
+                    onRemove = { actions.removeBook(book) },
+                    Modifier.animateItem(),
                 )
             }
         }
     }
 }
+
+/** An item across all columns. */
+private fun LazyGridScope.wideItem(key: String, content: @Composable LazyGridItemScope.() -> Unit) =
+    item(key, span = { GridItemSpan(maxLineSpan) }, content = content)
 
 @Composable
-private fun Cover(book: Book, file: File?) {
-    val cover by produceState<ImageBitmap?>(null, book.key, book.lastOpened) {
-        value = withContext(Dispatchers.IO) {
-            file?.let { BitmapFactory.decodeFile(it.path) }?.asImageBitmap()
-        }
-    }
-    Box(Modifier.size(48.dp, 72.dp), contentAlignment = Alignment.Center) {
-        val image = cover
-        if (image != null) {
-            Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        } else {
-            Icon(painterResource(R.drawable.ic_book), null)
-        }
-    }
-}
+private fun Heading(text: String) = Header(text, PaddingValues(top = 8.dp))
 
-@Preview(showBackground = true)
+@PreviewLightDark
 @Composable
 private fun HomePreview() = ComicReaderTheme {
+    Surface {
+        Home(PreviewData.library, LibraryActions(), PaddingValues())
+    }
+}
+
+@Preview(showBackground = true, device = UNFOLDED)
+@Composable
+private fun HomeUnfoldedPreview() = ComicReaderTheme {
     Home(PreviewData.library, LibraryActions(), PaddingValues())
 }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, device = TABLET)
 @Composable
-private fun CoverPlaceholderPreview() = ComicReaderTheme { Cover(PreviewData.book, null) }
+private fun HomeTabletPreview() = ComicReaderTheme {
+    Home(PreviewData.library, LibraryActions(), PaddingValues())
+}

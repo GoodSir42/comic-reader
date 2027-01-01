@@ -3,11 +3,13 @@
     <string name="open_file">Datei öffnen</string>
     <string name="add_folder">Ordner hinzufügen</string>
     <string name="folders">Ordner</string>
+    <string name="continue_reading">Weiterlesen</string>
     <string name="recent">Zuletzt gelesen</string>
     <string name="library_empty">Öffne eine CBZ- oder PDF-Datei oder füge einen Ordner mit deinen Comics hinzu.</string>
     <string name="folder_empty">Keine CBZ- oder PDF-Dateien in diesem Ordner.</string>
     <string name="back">Zurück</string>
-    <string name="remove">%1$s aus der Liste entfernen</string>
+    <string name="remove">Aus der Liste entfernen</string>
+    <string name="more_options">Weitere Optionen</string>
     <string name="opening">Buch wird geöffnet …</string>
     <string name="error_unsupported">Diese Datei ist keine lesbare CBZ- oder PDF-Datei.</string>
     <string name="error_open">Das Buch konnte nicht geöffnet werden. Vielleicht wurde es verschoben oder der Zugriff darauf ist abgelaufen.</string>
