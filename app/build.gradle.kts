@@ -13,6 +13,10 @@ plugins {
 // Written by the GitHub workflow and ignored by git. Without it, release builds are unsigned.
 val releaseKeystore = file("release.keystore")
 
+// Key of the Google Play service account. Set "comicreader.playKeyFile" to its path in
+// ~/.gradle/gradle.properties. On GitHub the plugin reads ANDROID_PUBLISHER_CREDENTIALS instead.
+val playKeyFile = providers.gradleProperty("comicreader.playKeyFile").orNull?.let(::file)
+
 android {
     namespace = "eu.kutscheid.comicreader"
     compileSdk {
@@ -67,7 +71,8 @@ android {
 }
 
 play {
-    enabled = System.getenv("CI") == "true"
+    enabled = playKeyFile != null || System.getenv("CI") == "true"
+    playKeyFile?.let(serviceAccountCredentials::set)
     // Uses the version code after the highest one on Play.
     resolutionStrategy = ResolutionStrategy.AUTO
     defaultToAppBundles = true

@@ -1,5 +1,6 @@
 package eu.kutscheid.comicreader.panels
 
+import eu.kutscheid.comicreader.panels.PanelDetector.TOLERANCE
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -35,13 +36,17 @@ data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int) {
  * The gutter is flood-filled inwards from the page border and stops at edges, i.e. where the
  * brightness departs from the gutter colour. Whatever the fill cannot reach is panel content.
  * Panels joined by artwork or speech bubbles that cross a gutter are then split along bands that
- * are almost entirely gutter.
+ * are almost entirely gutter. Panels of one solid colour are left out, as they are usually padding.
  */
 object PanelDetector {
     private const val TOLERANCE = 28
     private const val MIN_PANEL_AREA = 0.015
     private const val MIN_PANEL_SIDE = 0.06
     private const val MIN_SOLIDITY = 0.5
+
+    /** Stricter than [TOLERANCE], so that dark scenes with little contrast still count as art. */
+    private const val BLANK_TOLERANCE = 16
+    private const val BLANK_MAX_MARKS = 0.001
 
     /** Returns panels in left-to-right, top-to-bottom reading order; the whole page if unsure. */
     fun detect(gray: IntArray, width: Int, height: Int): List<Box> {
@@ -64,7 +69,10 @@ object PanelDetector {
         return best?.let { readingOrder(it.panels) } ?: listOf(page)
     }
 
-    /** [solidity] is the share of the panels' area that is content rather than gutter. */
+    /**
+     * [solidity] is the share of the panels' area that is content rather than gutter. Blank panels
+     * lower it: if there is a lot of blank area, the actual gutter was probably taken for panels.
+     */
     private class Result(val panels: List<Box>, val solidity: Double)
 
     /** Most common brightness along the outermost pixels of the page. */
@@ -124,10 +132,12 @@ object PanelDetector {
                 panels[nearest] = grown
             }
         }
-        val result = mergeOverlapping(panels)
-        if (result.isEmpty() || !explainsPage(result, gutter, w, h)) return null
+        val found = mergeOverlapping(panels)
+        if (found.isEmpty() || !explainsPage(found, gutter, w, h)) return null
+        val inset = max(3, min(w, h) / 60)
+        val result = found.filterNot { isBlank(it, gray, gutter, w, inset) }
         // A single panel is only an answer if it dominates the page (it then trims the margins).
-        if (result.size == 1 && result[0].area < pageArea * 2 / 5) return null
+        if (result.isEmpty() || result.size == 1 && result[0].area < pageArea * 2 / 5) return null
 
         val content = result.sumOf { p ->
             (p.top until p.bottom).sumOf { y -> (p.left until p.right).count { !gutter[y * w + it] } }
@@ -139,7 +149,33 @@ object PanelDetector {
                 min(w, it.right + pad), min(h, it.bottom + pad),
             )
         }
-        return Result(padded, content.toDouble() / result.sumOf { it.area })
+        return Result(padded, content.toDouble() / found.sumOf { it.area })
+    }
+
+    /** Whether [box] is one solid colour, apart from a frame within [inset] and a few specks. */
+    private fun isBlank(
+        box: Box, gray: IntArray, gutter: BooleanArray, w: Int, inset: Int,
+    ): Boolean {
+        val inner = Box(box.left + inset, box.top + inset, box.right - inset, box.bottom - inset)
+        if (inner.width <= 0 || inner.height <= 0) return false
+        val histogram = IntArray(256)
+        var content = 0
+        for (y in inner.top until inner.bottom) for (x in inner.left until inner.right) {
+            val i = y * w + x
+            if (!gutter[i]) {
+                histogram[gray[i]]++
+                content++
+            }
+        }
+        // Where the gutter runs into an open line drawing, only the evenly black ink is left.
+        if (content < inner.area * 9 / 10) return false
+        var median = 0
+        var below = histogram[0]
+        while (below <= content / 2) below += histogram[++median]
+        val marks = histogram.indices.sumOf {
+            if (abs(it - median) > BLANK_TOLERANCE) histogram[it] else 0
+        }
+        return marks <= content * BLANK_MAX_MARKS
     }
 
     private fun floodGutter(gray: IntArray, w: Int, h: Int, colour: Int): BooleanArray {
@@ -183,9 +219,9 @@ object PanelDetector {
             var size = 0
             seen[start] = true
             stack[size++] = start
-            var l = w;
-            var t = h;
-            var r = 0;
+            var l = w
+            var t = h
+            var r = 0
             var b = 0
             while (size > 0) {
                 val i = stack[--size]

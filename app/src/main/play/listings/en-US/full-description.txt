@@ -1,0 +1,29 @@
+Read comics on your phone without constant zooming: Comic Reader finds the panels on each page and shows them one after another, as large as possible. On tablets and unfolded foldables you read two pages side by side, just like in the printed book.
+
+PANEL BY PANEL
+• Panels are detected automatically and shown in reading order (left to right)
+• Each panel is fitted to your screen without cutting anything off
+• Tap or swipe to move on
+• If a page can't be split up, you see it as a whole
+
+ON LARGER SCREENS
+• Two pages side by side
+• Turn one page at a time: the right page moves to the left. If you prefer, both pages change at once
+• On smaller tablets and foldables, you can also scroll through a single page at full width
+• Fold or unfold your device and stay in the same place
+
+YOUR BOOKS
+• Reads CBZ and PDF files
+• Open single files or add whole folders
+• Works with your device's storage and with cloud apps that appear in Android's file picker
+• Page, panel and view are remembered for every book
+
+STORAGE UNDER CONTROL
+• Files in your device's storage are read directly, not copied
+• Books from the cloud are downloaded for reading. The settings show how much space they take up and let you delete them
+
+NO DISTRACTIONS
+• No ads, no account
+• The app itself has no internet access
+
+The app does not include any comics. You use it to read your own files.

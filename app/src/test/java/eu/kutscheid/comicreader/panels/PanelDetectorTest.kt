@@ -45,7 +45,12 @@ class PanelDetectorTest {
 
     @Test
     fun findsOutlinedPanelsInReadingOrder() =
-        assertBoxes(grid, Page().apply { grid.forEach(::outlined) }.detect())
+        assertBoxes(grid, Page().apply {
+            grid.forEach {
+                outlined(it)
+                art(Box(it.left + 60, it.top + 60, it.left + 120, it.top + 140))
+            }
+        }.detect())
 
     @Test
     fun findsPanelsOnBlackPage() =
@@ -84,6 +89,68 @@ class PanelDetectorTest {
         val page = Page().apply {
             grid.forEach(::art)
             fill(Box(280, 100, 320, 125)) { _, _ -> 20 }
+        }
+        assertEquals(5, page.detect().size)
+    }
+
+    /** The dark strip touches the page's edges, so black is a candidate for the gutter. */
+    @Test
+    fun paddingAroundADarkPanelIsNotAPanel() {
+        val strip = Box(0, 200, 600, 700)
+        val page = Page().apply {
+            fill(strip) { _, _ -> 10 }
+            art(Box(200, 350, 400, 550))
+        }
+        assertBoxes(listOf(strip), page.detect())
+    }
+
+    @Test
+    fun paddingAroundASmallDarkPanelIsNotAPanel() {
+        val page = Page().apply {
+            fill(Box(0, 350, 600, 550)) { _, _ -> 10 }
+            art(Box(250, 400, 350, 500))
+        }
+        assertEquals(1, page.detect().size)
+    }
+
+    @Test
+    fun skipsPanelsOfOneSolidColour() {
+        for (colour in listOf(5, 120)) {
+            val page = Page().apply {
+                grid.forEach(::art)
+                fill(grid[1]) { _, _ -> colour }
+            }
+            assertBoxes(grid - grid[1], page.detect())
+        }
+        val outlined = Page().apply {
+            grid.forEach(::art)
+            outlined(grid[2])
+        }
+        assertBoxes(grid - grid[2], outlined.detect())
+    }
+
+    @Test
+    fun keepsSparsePanels() {
+        val page = Page().apply {
+            grid.forEach(::art)
+            // A short caption in an otherwise empty panel.
+            outlined(grid[2])
+            for (i in 0 until 8) fill(Box(200 + i * 14, 440, 208 + i * 14, 454)) { x, _ ->
+                if (x % 14 < 9) 20 else 250
+            }
+            // A dark scene with little contrast.
+            fill(grid[0]) { _, _ -> 8 }
+            fill(Box(100, 100, 200, 250)) { _, _ -> 32 }
+        }
+        assertBoxes(grid, page.detect())
+    }
+
+    @Test
+    fun keepsOpenLineDrawings() {
+        val page = Page().apply {
+            grid.drop(1).forEach(::art)
+            // No frame: the gutter runs into the drawing and leaves only solid ink.
+            fill(grid[0]) { x, y -> if ((x + y) % 40 < 10 || y in 160..166) 10 else 250 }
         }
         assertEquals(5, page.detect().size)
     }

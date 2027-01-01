@@ -1,0 +1,29 @@
+Comics auf dem Handy lesen, ohne ständig zu zoomen: Comic Reader erkennt die einzelnen Panels einer Seite und zeigt sie nacheinander so groß wie möglich. Auf Tablets und aufgeklappten Foldables liest du zwei Seiten nebeneinander, wie im gedruckten Heft.
+
+PANEL FÜR PANEL
+• Panels werden automatisch erkannt und in Lesereihenfolge (von links nach rechts) gezeigt
+• Jedes Panel wird an den Bildschirm angepasst, ohne etwas abzuschneiden
+• Weiter geht es mit einem Tippen oder Wischen
+• Lässt sich eine Seite nicht aufteilen, siehst du sie als Ganzes
+
+AUF GROSSEN BILDSCHIRMEN
+• Zwei Seiten nebeneinander
+• Seite für Seite umblättern: Die rechte Seite rückt nach links. Auf Wunsch wechseln beide Seiten zugleich
+• Auf kleineren Tablets und Foldables auch eine Seite in voller Breite zum Scrollen
+• Beim Auf- und Zuklappen bleibst du an derselben Stelle
+
+DEINE BÜCHER
+• Liest CBZ- und PDF-Dateien
+• Öffne einzelne Dateien oder füge ganze Ordner hinzu
+• Funktioniert mit dem Gerätespeicher und mit Cloud-Apps, die sich in die Android-Dateiauswahl einbinden
+• Seite, Panel und Ansicht werden für jedes Buch gespeichert
+
+SPEICHERPLATZ IM BLICK
+• Dateien aus dem Gerätespeicher werden direkt gelesen und nicht kopiert
+• Bücher aus der Cloud werden zum Lesen heruntergeladen. In den Einstellungen siehst du, wie viel Platz sie belegen, und kannst sie löschen
+
+OHNE ABLENKUNG
+• Keine Werbung, kein Konto
+• Die App selbst hat keinen Zugriff auf das Internet
+
+Die App enthält keine Comics. Du liest damit deine eigenen Dateien.
